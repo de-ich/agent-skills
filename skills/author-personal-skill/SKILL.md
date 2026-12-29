@@ -1,7 +1,6 @@
 ---
 name: author-personal-skill
 description: >-
-  Create or refine a personal agent skill in the user's cross-tool skills repository.
   Use when the user asks to add a new skill, turn a workflow into a reusable skill,
   or validate a SKILL.md for compatibility across T3 Code, VS Code, and Antigravity.
 ---
