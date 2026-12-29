@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-MODE="per-skill"
+MODE="directory"
 INCLUDE_CLAUDE=false
 UNINSTALL=false
 DRY_RUN=false
@@ -10,13 +10,17 @@ usage() {
   cat <<'EOF'
 Usage: ./install.sh [options]
 
-Links personal agent skills from this repository into user-level skill directories.
+Links personal agent skills from this repository into user-level skill directories:
+  - ~/.agents/skills         (Codex, VS Code / Copilot, OpenCode, Pi, standalone Antigravity)
+  - ~/.gemini/config/skills  (Antigravity in T3 Code, Antigravity App, IDE, and CLI)
+  - ~/.claude/skills         (Claude Code, with --include-claude)
+
 Paths are resolved relative to this script, so the repo can live anywhere.
 
 Options:
-  --mode <per-skill|directory>  Linking mode (default: per-skill)
-                                per-skill: one symlink per skill in ~/.agents/skills/<name>
-                                directory: symlink ~/.agents/skills -> <repo>/skills
+  --mode <directory|per-skill>  Linking mode (default: directory)
+                                directory: symlink each target skills/ dir -> <repo>/skills
+                                per-skill: one symlink per skill inside each target skills/<name>
   --include-claude              Also link into ~/.claude/skills (for Claude Code)
   --uninstall                   Remove symlinks pointing into this repository
   --dry-run                     Preview changes without modifying the filesystem
@@ -68,7 +72,10 @@ if [[ ! -d "$SKILLS_SOURCE" ]]; then
   exit 1
 fi
 
-TARGET_ROOTS=("$HOME/.agents/skills")
+TARGET_ROOTS=(
+  "$HOME/.agents/skills"
+  "$HOME/.gemini/config/skills"
+)
 if [[ "$INCLUDE_CLAUDE" == "true" ]]; then
   TARGET_ROOTS+=("$HOME/.claude/skills")
 fi
@@ -183,6 +190,46 @@ for target_root in "${TARGET_ROOTS[@]}"; do
   fi
 
   if [[ "$MODE" == "directory" ]]; then
+    if [[ -d "$target_root" && ! -L "$target_root" ]]; then
+      only_managed_links=true
+      entries=()
+      shopt -s nullglob dotglob
+      for entry in "$target_root"/*; do
+        entries+=("$entry")
+        if [[ ! -L "$entry" ]]; then
+          only_managed_links=false
+          break
+        fi
+        dest="$(readlink "$entry")"
+        if [[ "$dest" != "$SKILLS_SOURCE/"* ]]; then
+          only_managed_links=false
+          break
+        fi
+      done
+      shopt -u nullglob dotglob
+
+      if [[ "$only_managed_links" == "true" ]]; then
+        if [[ "${#entries[@]}" -gt 0 ]]; then
+          echo "  [switch]  replacing per-skill symlinks in $target_root with a directory symlink"
+          for entry in "${entries[@]}"; do
+            remove_symlink_safe "$entry"
+          done
+        else
+          echo "  [replace] replacing empty directory $target_root with a directory symlink"
+        fi
+
+        if [[ "$DRY_RUN" == "true" ]]; then
+          echo "  [dry-run] rmdir $target_root"
+          echo "  [link]    $target_root -> $SKILLS_SOURCE"
+          continue
+        fi
+        rmdir "$target_root"
+      else
+        echo "  [warn]    Skipping '$target_root': a real directory with unmanaged files already exists there. Move or remove it manually, or use '--mode per-skill'." >&2
+        continue
+      fi
+    fi
+
     ensure_symlink "$target_root" "$SKILLS_SOURCE"
     continue
   fi

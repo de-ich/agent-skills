@@ -48,5 +48,5 @@ description: >-
 
 ## 4. Install / Verify
 
-- If the repo is linked in `per-skill` mode, re-run the repo's install script (`.\install.ps1` on Windows or `./install.sh` on macOS/Linux) so the new skill folder is linked into `~/.agents/skills/`.
-- If linked in `directory` mode, the new skill is discovered immediately with no re-run needed.
+- In the default `directory` mode (folder links at `~/.agents/skills/` and `~/.gemini/config/skills/`), the new skill is discovered immediately with no re-run needed.
+- If the repo is linked in `per-skill` mode, re-run the repo's install script (`.\install.ps1 -Mode per-skill` on Windows or `./install.sh --mode per-skill` on macOS/Linux) so the new skill folder is linked.

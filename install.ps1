@@ -4,24 +4,24 @@
 
 .DESCRIPTION
     Resolves the repository's `skills/` directory relative to this script's location
-    (so the repo can be cloned anywhere) and links it into `~/.agents/skills` using
-    Windows Directory Junctions (no Administrator privileges or Developer Mode required).
+    (so the repo can be cloned anywhere) and links it into user-level skill directories
+    using Windows Directory Junctions (no Administrator privileges or Developer Mode required):
 
-    `~/.agents/skills` is natively discovered by:
-      - Antigravity (local App/IDE/CLI and inside T3 Code)
-      - VS Code (Copilot / Agent Chat)
-      - Codex, GitHub Copilot, OpenCode, and other Agent Skills-compatible tools in T3 Code
+      - `~/.agents/skills`         (Codex, VS Code / Copilot, OpenCode, Pi, standalone Antigravity)
+      - `~/.gemini/config/skills`  (Antigravity in T3 Code, Antigravity App, IDE, and CLI)
+      - `~/.claude/skills`         (Claude Code, when `-IncludeClaude` is specified)
 
 .PARAMETER Mode
     Linking mode:
-      - per-skill (default): Creates one junction per skill inside `~/.agents/skills/<name>`.
-        Safe alongside third-party skills (e.g., `npx skills add ... -g`). Re-run after adding
-        or removing skill folders.
-      - directory: Links `~/.agents/skills` directly to `<repo>/skills`. New skills appear
-        automatically after `git pull`, without re-running this script.
+      - directory (default): Links each target `skills/` directory directly to `<repo>/skills`
+        via a Directory Junction. New or removed skills take effect immediately after `git pull`
+        without re-running this script.
+      - per-skill: Creates one junction per skill inside each target `skills/<name>`.
+        Use this if you also install third-party skills (e.g., `npx skills add ... -g`)
+        into the same directory. Re-run after adding or removing skill folders.
 
 .PARAMETER IncludeClaude
-    Also link skills into `~/.claude/skills` (for Claude Code).
+    Also link skills into `~/.claude/skills` (for Claude Code in T3 Code or CLI).
 
 .PARAMETER Uninstall
     Remove junctions in target directories that point back into this repository.
@@ -31,11 +31,15 @@
 
 .EXAMPLE
     .\install.ps1
-    Links each skill under `.\skills\` into `~\.agents\skills\`.
+    Links `~\.agents\skills` and `~\.gemini\config\skills` directly to `.\skills`.
 
 .EXAMPLE
-    .\install.ps1 -Mode directory -IncludeClaude
-    Links `~\.agents\skills` and `~\.claude\skills` directly to `.\skills`.
+    .\install.ps1 -IncludeClaude
+    Also links `~\.claude\skills` directly to `.\skills`.
+
+.EXAMPLE
+    .\install.ps1 -Mode per-skill
+    Links each skill under `.\skills\` individually into `~\.agents\skills\` and `~\.gemini\config\skills\`.
 
 .EXAMPLE
     .\install.ps1 -Uninstall
@@ -43,8 +47,8 @@
 #>
 [CmdletBinding()]
 param(
-    [ValidateSet('per-skill', 'directory')]
-    [string]$Mode = 'per-skill',
+    [ValidateSet('directory', 'per-skill')]
+    [string]$Mode = 'directory',
 
     [switch]$IncludeClaude,
 
@@ -139,7 +143,10 @@ if (-not (Test-Path -LiteralPath $SkillsSource -PathType Container)) {
     throw "Skills source directory not found: $SkillsSource"
 }
 
-$TargetRoots = @((Join-Path (Join-Path $UserHome '.agents') 'skills'))
+$TargetRoots = @(
+    (Join-Path (Join-Path $UserHome '.agents') 'skills'),
+    (Join-Path (Join-Path (Join-Path $UserHome '.gemini') 'config') 'skills')
+)
 if ($IncludeClaude) {
     $TargetRoots += (Join-Path (Join-Path $UserHome '.claude') 'skills')
 }
@@ -198,6 +205,46 @@ foreach ($targetRoot in $TargetRoots) {
     }
 
     if ($Mode -eq 'directory') {
+        if ((Test-Path -LiteralPath $targetRoot -PathType Container) -and -not (Test-IsReparsePoint -Path $targetRoot)) {
+            $entries = @(Get-ChildItem -LiteralPath $targetRoot -Force)
+            $prefix = $SkillsSource + '\'
+            $onlyManagedLinks = $true
+            foreach ($entry in $entries) {
+                if (-not (Test-IsReparsePoint -Path $entry.FullName)) {
+                    $onlyManagedLinks = $false
+                    break
+                }
+                $dest = Get-ReparseTarget -Path $entry.FullName
+                if (-not ($dest -and $dest.StartsWith($prefix, [System.StringComparison]::OrdinalIgnoreCase))) {
+                    $onlyManagedLinks = $false
+                    break
+                }
+            }
+
+            if ($onlyManagedLinks) {
+                if ($entries.Count -gt 0) {
+                    Write-Host "  [switch]  replacing per-skill junctions in $targetRoot with a directory junction" -ForegroundColor Yellow
+                    foreach ($entry in $entries) {
+                        Remove-JunctionSafe -Path $entry.FullName
+                    }
+                }
+                else {
+                    Write-Host "  [replace] replacing empty directory $targetRoot with a directory junction" -ForegroundColor Yellow
+                }
+
+                if ($DryRun) {
+                    Write-Host "  [dry-run] remove empty directory $targetRoot" -ForegroundColor DarkGray
+                    Write-Host "  [link]    $targetRoot -> $SkillsSource" -ForegroundColor Cyan
+                    continue
+                }
+                [System.IO.Directory]::Delete($targetRoot)
+            }
+            else {
+                Write-Warning "Skipping '$targetRoot': a real directory with unmanaged files already exists there. Move or remove it manually, or use '-Mode per-skill'."
+                continue
+            }
+        }
+
         Ensure-Junction -LinkPath $targetRoot -TargetPath $SkillsSource
         continue
     }
