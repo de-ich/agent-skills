@@ -1,0 +1,12 @@
+* text=auto
+
+# Keep shell scripts LF so macOS/Linux/WSL run them cleanly even after editing on Windows
+*.sh text eol=lf
+
+# Keep PowerShell scripts CRLF for Windows PowerShell 5.1 compatibility
+*.ps1 text eol=crlf
+
+# Keep Markdown and YAML consistent
+*.md text eol=lf
+*.yml text eol=lf
+*.yaml text eol=lf
