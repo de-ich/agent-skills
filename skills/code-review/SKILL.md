@@ -3,7 +3,7 @@ name: code-review
 description: "Use when the user asks for a code review, e.g. for a PR or for uncommited changes."
 ---
 
-Multi-agent review of the changes since a fixed point the user supplies.
+Single/Multi-agent review of the changes since a fixed point the user supplies.
 
 ## Process
 
@@ -50,11 +50,17 @@ Each smell reads *what it is* → *how to fix*; match it against the diff:
 
 ### 4. Spawn sub-agents in parallel
 
-Let two parallel sub-agents (Opus 5.5 high and Neon high) perform a code-review of the changes since the fixed point in time. The review should include:
+Let one or multiple sub-agents perform a code-review of the changes since the fixed point in time. By default, use a single Gemini Neon High sub-agent unless the user specifically requested multiple agents and/or specific models to use for the reviewer(s).
+
+The review should include:
 - review against the spec (see point 2 above)
 - review against the standards (see point 3 above)
 - review against complexity, maintainability, and readability (e.g. whether the added complexity is justified by the spec, whether the code is easy to read and understand, whether it is maintainable in the long term)
 
-### 5. Aggregate
+### 5. Aggregate, Rank and Report
 
-Aggregate the two sub-agent reviews into a single report, highlighting any disagreements between the two agents and ranking the issues by severity. If the review is for a PR, add the report as comment to the PR.
+If you used multiple review sub-agents, aggregate their reviews into a single report, highlighting any disagreements between agents.
+
+Rank the found (and optionally aggregated) issues by severity.
+
+Return the report to the user in a readable format. If the review is for a PR, also add the report as comment to the PR. 
